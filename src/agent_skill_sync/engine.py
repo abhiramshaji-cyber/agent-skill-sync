@@ -118,6 +118,23 @@ def safe_files(root: Path) -> list[Path]:
     return sorted(files, key=lambda path: path.relative_to(root).as_posix())
 
 
+def differing_safe_file_names(left: Path, right: Path) -> list[str]:
+    left_files = {
+        path.relative_to(left).as_posix(): path for path in safe_files(left)
+    }
+    right_files = {
+        path.relative_to(right).as_posix(): path for path in safe_files(right)
+    }
+    names = sorted(set(left_files) | set(right_files))
+    return [
+        name
+        for name in names
+        if name not in left_files
+        or name not in right_files
+        or left_files[name].read_bytes() != right_files[name].read_bytes()
+    ]
+
+
 def codex_skill_markdown(content: str) -> str:
     match = re.match(r"^---\s*\n(.*?)\n---\s*\n?", content, re.S)
     if not match:
@@ -381,7 +398,12 @@ def sync(
                     winner = None
 
                 if winner is None:
-                    actions.append(Action("conflict", name, detail="both copies differ"))
+                    detail = "both copies differ"
+                    if direction == "both" and not old:
+                        differing = differing_safe_file_names(claude_path, codex_path)
+                        if differing:
+                            detail += f": {', '.join(differing)}"
+                    actions.append(Action("conflict", name, detail=detail))
                 else:
                     source = claude_path if winner == "claude" else codex_path
                     destination = codex_path if winner == "claude" else claude_path
