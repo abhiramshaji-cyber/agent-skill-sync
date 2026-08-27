@@ -62,10 +62,16 @@ class SyncTests(unittest.TestCase):
         )
 
     def test_first_run_difference_is_conflict(self) -> None:
-        self.skill(self.paths.claude_skills, "alpha", "claude")
+        self.skill(self.paths.claude_skills, "alpha", "claude", secret=True)
         self.skill(self.paths.codex_skills, "alpha", "codex")
         report = sync(self.paths, direction="both", conflict="skip", apply=True)
         self.assertEqual(report.conflicts, 1)
+        conflict = next(
+            action for action in report.actions if action.kind == "conflict"
+        )
+        detail = conflict.detail or ""
+        self.assertIn("SKILL.md", detail)
+        self.assertNotIn(".env", detail)
 
     def test_one_way_difference_requires_explicit_conflict_policy(self) -> None:
         claude = self.skill(self.paths.claude_skills, "alpha", "claude")
